@@ -1,5 +1,5 @@
 /*
-© Copyright 2022, The Great Rift Valley Software Company
+© Copyright 2022-2026, The Great Rift Valley Software Company
 
 LICENSE:
 
@@ -45,11 +45,11 @@ extension RVS_UIKit_Toolbox_TestHarness_AppSceneDelegate: UIApplicationDelegate 
     /**
      Called as the application has finished its launch prep, and is ready to go.
      
-     - parameter: The application instance. Ignored.
+     - parameter inApplication: The application instance. Ignored.
      - parameter didFinishLaunchingWithOptions: The launch options (also ignored).
      - returns: true (always).
      */
-    func application(_: UIApplication, didFinishLaunchingWithOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool { true }
+    func application(_ inApplication: UIApplication, didFinishLaunchingWithOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool { true }
 
     // MARK: UISceneSession Lifecycle
 

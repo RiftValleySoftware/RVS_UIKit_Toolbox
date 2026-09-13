@@ -4,6 +4,10 @@
 
 A set of basic [UIKit](https://developer.apple.com/documentation/uikit) tools, for Swift iOS app development.
 
+## Requirements
+
+- iOS 15 or later.
+
 ## Overview
 
 This package offers a few extensions of standard UIKit classes, in order to abstract some of the more common software tasks.
@@ -178,7 +182,7 @@ Tab 1 (UIViewController) also has a navigation stack, and allows you to open a s
 The app is written as if it were a "shipped" app, and has excellent code quality, localization, and clear implementation. It should be an excellent example of use.
 ## LICENSE
 
-© Copyright 2022, [The Great Rift Valley Software Company](https://riftvalleysoftware.com)
+© Copyright 2022-2026, [The Great Rift Valley Software Company](https://riftvalleysoftware.com)
 
 [MIT License](https://opensource.org/licenses/MIT)
 

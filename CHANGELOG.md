@@ -1,3 +1,20 @@
+*Version 1.7.4* **September 13, 2026**
+
+- Raised the minimum supported iOS version to iOS 15 in the Swift package and Xcode targets.
+- Documented the reproduced iOS 27 Liquid Glass limitation in tab bar coloring: selected colors render, while requested background and normal icon/title colors are ignored. Added the Apple feedback reference and the limits of public-API workarounds to DocC and Quick Help.
+- Fixed a crash when formatting wide-gamut colors as hex. Components are now clamped and rounded to the nearest eight-bit value.
+- Made hex parsing reject malformed or partially valid strings. Corrected monochrome detection to use saturation and transparency detection to use alpha.
+- Replaced deprecated image contexts with standard-range image renderers. Invalid, subpixel, nonfinite, and excessive output sizes now return nil. Rendering is limited to 16,777,216 output pixels (64 MiB of raw RGBA pixels).
+- Reworked pixel sampling to use an owned, explicitly formatted four-byte buffer, correct premultiplied alpha, honor image orientation, and use nearest-neighbor sampling in point coordinates. Included alpha-only image formats in alpha detection.
+- Fixed previousViewController to use the receiver's position in the navigation stack. Responder searches visit each view once, and controller responder helpers no longer load an unloaded view.
+- Made assigning nil to borderColor clear the layer color, and rejected nonfinite aspect ratios.
+- Updated placeholder visibility after plain and attributed text assignments and user edits. Placeholder layout now follows fonts, alignment, text-container insets, and line-fragment padding, with one notification registration per text view. Custom placeholder colors are preserved.
+- Made biometricType report the type supplied by Local Authentication even when enrollment or lockout prevents policy evaluation. It remains a capability check, not authentication.
+- Scoped app-icon lookup to the receiving bundle, honored iPad-specific icon metadata, and skipped missing declared icon files.
+- Defined NaN color-interpolation input to return the receiver.
+- Rewrote public symbol documentation for DocC and Xcode Quick Help, including examples, defaults, side effects, failure cases, and security boundaries. Corrected point/pixel units, the height-to-width layout ratio, and the legacy isHSL parameter's actual HSB behavior. Replaced legacy reference links with DocC symbol navigation.
+- Added a Swift package regression test target covering the corrected behavior.
+
 *Version 1.7.3* **August 14, 2026**
 
 - Increased the contrast on the placeholder, in the RVS_PlaceholderTextView class.

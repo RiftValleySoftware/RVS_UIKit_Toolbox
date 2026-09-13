@@ -1,5 +1,5 @@
 /**
-© Copyright 2022, The Great Rift Valley Software Company
+© Copyright 2022-2026, The Great Rift Valley Software Company
 
 LICENSE:
 
@@ -18,8 +18,8 @@ IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMA
 CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 The Great Rift Valley Software Company: https://riftvalleysoftware.com
- 
-Version: 1.7.3
+
+Version: 1.7.4
 */
 
 import UIKit
@@ -33,18 +33,34 @@ import LocalAuthentication
 // MARK: - UITabBarController Extension -
 /* ###################################################################################################################################### */
 /**
- An extension to [the standard UITabBarController class](https://developer.apple.com/documentation/uikit/uitabbarcontroller).
- This adds a method to ease customization of bar colors.
+ Customize tab bar item and background colors using UIKit appearance objects.
  */
 public extension UITabBarController {
     /* ################################################################## */
     /**
-     This allows us to set specific colors for the normal, selected, and background attributes of the tab bar.
-     All parameters are optional. If not provided, default values for the current theme are used.
-     - parameters:
-        - inNormalColor: The color to use for an unselected, enabled tab item.
-        - inSelectedColor: The color to use for a selected tab item.
-        - inBackgroundColor: The background color to use for the bar.
+     Configures the tab bar's requested background and item colors.
+
+     Sets icon and title colors for stacked, inline, and compact inline layouts,
+     and configures both `standardAppearance` and `scrollEdgeAppearance`. Each
+     call creates a new appearance with an opaque background configuration;
+     omitted colors use UIKit defaults rather than preserving a previous custom
+     appearance. Call this method on the main thread.
+
+     - Important: The native Liquid Glass tab bar in iOS 27.0 build 24A434
+       ignores the requested background and unselected icon/title colors, while
+       honoring the selected color. These values are stored in the appearance
+       object but may not be rendered. Apple has acknowledged the unselected-color
+       issue in [FB23525548](https://developer.apple.com/forums/thread/836635).
+       Setting `unselectedItemTintColor`, `barTintColor`, or a background image
+       does not restore the expected rendering in that release. A clear background
+       color does not remove the system's glass material.
+
+     - Parameters:
+       - inNormalColor: The requested unselected item color, or `nil` for the default.
+         Currently ignored by the native iOS 27 Liquid Glass renderer.
+       - inSelectedColor: The selected item color, or `nil` for the default.
+       - inBackgroundColor: The requested background color, or `nil` for the default.
+         Currently ignored by the native iOS 27 Liquid Glass renderer.
      */
     func setColorsTo(normal inNormalColor: UIColor? = nil,
                      selected inSelectedColor: UIColor? = nil,
@@ -53,7 +69,7 @@ public extension UITabBarController {
         let appearance = UITabBarAppearance()
 
         appearance.configureWithOpaqueBackground()
-        
+
         if let backgroundColor = inBackgroundColor {
             appearance.backgroundColor = backgroundColor
         }
@@ -67,7 +83,7 @@ public extension UITabBarController {
             appearance.inlineLayoutAppearance.normal.titleTextAttributes = normalTextAttributes
             appearance.compactInlineLayoutAppearance.normal.titleTextAttributes = normalTextAttributes
         }
-        
+
         if let selectedColor = inSelectedColor {
             appearance.stackedLayoutAppearance.selected.iconColor = selectedColor
             appearance.inlineLayoutAppearance.selected.iconColor = selectedColor
@@ -83,7 +99,7 @@ public extension UITabBarController {
         if #available(iOS 15.0, *) {
             tabBar.scrollEdgeAppearance = appearance
         }
-        
+
         tabBar.setNeedsLayout() // This is required, because otherwise, the items don't refresh.
     }
 }
@@ -92,120 +108,150 @@ public extension UITabBarController {
 // MARK: - UIViewController Extension -
 /* ###################################################################################################################################### */
 /**
- A set of various extensions of [the UIViewController class](https://developer.apple.com/documentation/uikit/uiviewcontroller).
- These provide utilities for determining running state of the device, biometric support, and some responder stuff.
+ Inspect device settings, navigation history, and first responders from a view controller.
+
+ Access UIKit view and controller helpers on the main thread. System-state
+ properties are snapshots; read them again when the relevant settings change.
  */
 public extension UIViewController {
     // MARK: Class Computed Properties
     /* ################################################################## */
     /**
-     Get the biometric authentication type.
-     
-     This is inspired by [this SO answer](https://stackoverflow.com/a/49551177/879365)
-     
-     Possible Values:
-        - .none (no biometrics)
-        - .touchID (Touch ID)
-        - .faceID (Face ID)
+     The device's biometric hardware type, as reported by Local Authentication.
+
+     Creates an `LAContext` and checks a biometric policy before reading its
+     `biometryType`. The type can be available even when biometrics are not enrolled
+     or are locked out. A `.none` result means no supported type was reported.
+
+     - Important: This property does not authenticate the user or establish that
+       authentication can succeed. Use `LAContext.evaluatePolicy(_:localizedReason:reply:)`
+       and its result before granting access. Apps using Face ID must provide
+       `NSFaceIDUsageDescription` in their Info.plist.
      */
     class var biometricType: LABiometryType {
-        let laContext = LAContext()
-        var error: NSError?
-        let evaluated = laContext.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
-
-        guard nil == error else { return .none }
-
-        if #available(iOS 11.0, *) {
-            if .faceID == laContext.biometryType { return .faceID }
-            if .touchID == laContext.biometryType { return .touchID }
-        } else if evaluated {
-            return .touchID
-        }
-        
-        return .none
+        let context = LAContext()
+        _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        return context.biometryType
     }
-    
+
     /* ################################################################## */
     /**
-     Returns true, if we are in High Contrast Mode.
+     Whether the user has enabled Increase Contrast.
+
+     Reads `UIAccessibility.isDarkerSystemColorsEnabled`. This is a snapshot; observe
+     `UIAccessibility.darkerSystemColorsStatusDidChangeNotification` to update a UI
+     when the setting changes.
      */
     class var isHighContrastMode: Bool { UIAccessibility.isDarkerSystemColorsEnabled }
-    
+
     /* ################################################################## */
     /**
-     Returns true, if we are in Reduced Transparency Mode.
+     Whether the user has enabled Reduce Transparency.
+
+     Reads `UIAccessibility.isReduceTransparencyEnabled`. Observe
+     `UIAccessibility.reduceTransparencyStatusDidChangeNotification` to respond to changes.
      */
     class var isReducedTransparencyMode: Bool { UIAccessibility.isReduceTransparencyEnabled }
 
     /* ################################################################## */
     /**
-     Returns true, if voiceover mode is on.
+     Whether VoiceOver is currently running.
+
+     Observe `UIAccessibility.voiceOverStatusDidChangeNotification` to respond to changes.
      */
     class var isVoiceOverRunning: Bool { UIAccessibility.isVoiceOverRunning }
 
     /* ################################################################## */
     /**
-     Returns true, if iCloud is available, and logged-in.
-     
-     *NOTE: If iCloud is available, but the user is not logged in, this will also return false.*
+     Whether File Manager currently provides an iCloud ubiquity identity token.
+
+     A `true` value indicates an available iCloud identity for ubiquity services.
+     It does not guarantee network connectivity, container access, or successful
+     CloudKit requests. Observe `NSUbiquityIdentityDidChange` for identity changes.
      */
     class var isICloudAvailable: Bool { nil != FileManager.default.ubiquityIdentityToken }
 
     /* ################################################################## */
     /**
-     Returns the X/Y aspect of the screen (window).
+     The main screen's width divided by its height, measured in points.
+
+     Values below one indicate portrait bounds; values above one indicate landscape
+     bounds. This uses `UIScreen.main`, including on a controller instance. For a
+     particular window, external display, or multitasking layout, calculate the ratio
+     from that window's bounds instead.
      */
     class var screenAspect: CGFloat { UIScreen.main.bounds.size.width / UIScreen.main.bounds.size.height }
 
     // MARK: System State Flag Instance Computed Properties
     /* ################################################################## */
     /**
-     Get the biometric authentication type.
-     
-     Possible Values:
-        - .none (no biometrics)
-        - .touchID (Touch ID)
-        - .faceID (Face ID)
+     The device's biometric hardware type, as reported by Local Authentication.
+
+     Creates an `LAContext` and checks a biometric policy before reading its
+     `biometryType`. The type can be available even when biometrics are not enrolled
+     or are locked out. A `.none` result means no supported type was reported.
+
+     - Important: This property does not authenticate the user or establish that
+       authentication can succeed. Use `LAContext.evaluatePolicy(_:localizedReason:reply:)`
+       and its result before granting access. Apps using Face ID must provide
+       `NSFaceIDUsageDescription` in their Info.plist.
      */
     var biometricType: LABiometryType { Self.biometricType }
-    
+
     /* ################################################################## */
     /**
-     Returns true, if we are in High Contrast Mode.
+     Whether the user has enabled Increase Contrast.
+
+     Reads `UIAccessibility.isDarkerSystemColorsEnabled`. This is a snapshot; observe
+     `UIAccessibility.darkerSystemColorsStatusDidChangeNotification` to update a UI
+     when the setting changes.
      */
     var isHighContrastMode: Bool { Self.isHighContrastMode }
-    
+
     /* ################################################################## */
     /**
-     Returns true, if we are in Reduced Transparency Mode.
+     Whether the user has enabled Reduce Transparency.
+
+     Reads `UIAccessibility.isReduceTransparencyEnabled`. Observe
+     `UIAccessibility.reduceTransparencyStatusDidChangeNotification` to respond to changes.
      */
     var isReducedTransparencyMode: Bool { Self.isReducedTransparencyMode }
 
     /* ################################################################## */
     /**
-     Returns true, if voiceover mode is on.
+     Whether VoiceOver is currently running.
+
+     Observe `UIAccessibility.voiceOverStatusDidChangeNotification` to respond to changes.
      */
     var isVoiceOverRunning: Bool { Self.isVoiceOverRunning }
 
     /* ################################################################## */
     /**
-     Returns true, if iCloud is available, and logged-in.
-     
-     *NOTE: If iCloud is available, but the user is not logged in, this will also return false.*
+     Whether File Manager currently provides an iCloud ubiquity identity token.
+
+     A `true` value indicates an available iCloud identity for ubiquity services.
+     It does not guarantee network connectivity, container access, or successful
+     CloudKit requests. Observe `NSUbiquityIdentityDidChange` for identity changes.
      */
     var isICloudAvailable: Bool { Self.isICloudAvailable }
 
     // MARK: These are only available in instances
     /* ################################################################## */
     /**
-     Returns true, if we are in Dark Mode.
+     Whether this controller's current trait collection uses the dark interface style.
+
+     Uses the controller's traits, including any interface-style override. This is
+     `false` for `.light` and `.unspecified`; it does not observe later trait changes.
      */
     var isDarkMode: Bool { .dark == traitCollection.userInterfaceStyle }
 
     #if canImport(CoreHaptics)
         /* ############################################################## */
         /**
-         Returns true, if haptics are available.
+         Whether the current hardware supports Core Haptics playback.
+
+         This is a hardware capability check. A `true` value does not guarantee that a
+         haptic engine can start or play in the current app state.
          */
         var hapticsAreAvailable: Bool { CHHapticEngine.capabilitiesForHardware().supportsHaptics }
     #endif
@@ -213,39 +259,52 @@ public extension UIViewController {
     // MARK: Device Instance Computed Properties
     /* ################################################################## */
     /**
-     Returns the X/Y aspect of the screen (window).
+     The main screen's width divided by its height, measured in points.
+
+     Values below one indicate portrait bounds; values above one indicate landscape
+     bounds. This uses `UIScreen.main`, including on a controller instance. For a
+     particular window, external display, or multitasking layout, calculate the ratio
+     from that window's bounds instead.
      */
     var screenAspect: CGFloat { Self.screenAspect }
 
     // MARK: View Hierarchy Instance Computed Properties
     /* ################################################################## */
     /**
-     Returns the previous ViewController in a navigation stack.
-     Nil, if at root, or not in a navigation stack.
-     Inspired by [this SO answer](https://stackoverflow.com/a/42916780/879365).
+     The controller immediately before this controller in its navigation stack.
+
+     Returns `nil` at the root, outside a navigation controller, or when this
+     controller is not in the stack. The receiver need not be the top controller.
      */
     var previousViewController: UIViewController? {
         guard let viewControllers = navigationController?.viewControllers,
-              1 < viewControllers.count  else { return nil }
-        
-        return viewControllers[viewControllers.count - 2]
+              let index = viewControllers.firstIndex(where: { $0 === self }),
+              index > 0 else { return nil }
+
+        return viewControllers[index - 1]
     }
 
     // MARK: Responder Stuff
     /* ################################################################## */
     /**
-     This returns the first responder, wherever it is in our hierarchy.
+     The first responder in the controller's loaded view hierarchy, or `nil`.
+
+     Includes the root view and its descendants. Does not load the view or search
+     other windows, presented controllers, or non-view responders.
      */
-    var currentFirstResponder: UIResponder? { view?.currentFirstResponder }
+    var currentFirstResponder: UIResponder? { viewIfLoaded?.currentFirstResponder }
 
     /* ################################################################## */
     /**
-     This puts away any open keyboards.
-     This is different from the UIView version, as it also forces [`endEditing(_:)`](https://developer.apple.com/documentation/uikit/uiview/1619630-endediting).
+     Asks the loaded view hierarchy to resign first responder and forces editing to end.
+
+     Calls `endEditing(true)` after requesting resignation. This normally dismisses
+     the keyboard for this controller's view hierarchy. Does not load an unloaded
+     view or dismiss input belonging to a different hierarchy. Call on the main thread.
      */
     func resignAllFirstResponders() {
-        view?.resignAllFirstResponders()
-        view?.endEditing(true)
+        viewIfLoaded?.resignAllFirstResponders()
+        viewIfLoaded?.endEditing(true)
     }
 }
 
@@ -253,16 +312,19 @@ public extension UIViewController {
 // MARK: - UIView Extension -
 /* ###################################################################################################################################### */
 /**
- A set of extensions to [the UIView class](https://developer.apple.com/documentation/uikit/uiview).
- It has a few "informational" computed properties, and some other simple tools for things like auto layout.
+ Inspect first responders, customize layer borders, and create layout constraints.
+
+ Use these view helpers on the main thread. Dimensions are in points.
  */
 public extension UIView {
     // MARK: IBInspectable Computed Instance Properties
     /* ################################################################## */
     /**
-     This gives us access to the corner radius, so we can give the view rounded corners.
-     
-     > This requires that `clipsToBounds` be set.
+     The layer's corner radius, in points.
+
+     Setting a positive radius also sets `clipsToBounds` to `true`, which clips
+     subviews and may hide shadows. Setting the radius back to zero does not restore
+     the previous clipping behavior. Use a nonnegative value.
      */
     @IBInspectable var cornerRadius: CGFloat {
         get { layer.cornerRadius }
@@ -274,11 +336,13 @@ public extension UIView {
             setNeedsDisplay()
         }
     }
-    
+
     /* ################################################################## */
     /**
-     Inspired by [this SO answer](https://stackoverflow.com/a/45089222/879365)
-     This allows us to specify a border for the view. It is width, in display units.
+     The layer's border width, in points.
+
+     Use zero to hide the border and a nonnegative value to set its width. Set
+     ``borderColor`` to customize its color.
      */
     @IBInspectable var borderWidth: CGFloat {
         get { layer.borderWidth }
@@ -290,8 +354,12 @@ public extension UIView {
 
     /* ################################################################## */
     /**
-     Inspired by [this SO answer](https://stackoverflow.com/a/45089222/879365)
-     This allows us to assign a color to any border that is of a width greater than 0 display units.
+     The layer's border color, or `nil` when no explicit color is set.
+
+     Assigning `nil` clears the layer color. A dynamic color is resolved against the
+     view's current traits when assigned; assign it again after a relevant trait
+     change. Reading this property returns the resolved color. A visible border also
+     requires a positive ``borderWidth``.
      */
     @IBInspectable var borderColor: UIColor? {
         get {
@@ -299,8 +367,7 @@ public extension UIView {
             return UIColor(cgColor: color)
         }
         set {
-            guard let uiColor = newValue else { return }
-            layer.borderColor = uiColor.cgColor
+            layer.borderColor = newValue?.resolvedColor(with: traitCollection).cgColor
             setNeedsDisplay()
         }
     }
@@ -308,44 +375,62 @@ public extension UIView {
     // MARK: Responder Stuff
     /* ################################################################## */
     /**
-     This returns the first responder, wherever it is in our hierarchy.
+     The first responder in this view or its descendants, or `nil` if none is found.
+
+     Checks the receiver first, then searches subviews depth first in their array
+     order. Each visited view is inspected once. Does not search the entire responder
+     chain or other windows.
      */
     var currentFirstResponder: UIResponder? {
-        for responder in subviews where nil != responder.currentFirstResponder {
-            return responder.currentFirstResponder
+        if isFirstResponder { return self }
+        for subview in subviews {
+            if let responder = subview.currentFirstResponder { return responder }
         }
-        
-        return isFirstResponder ? self : nil
+        return nil
     }
 
     /* ################################################################## */
     /**
-     This puts away any open keyboards.
+     Requests that the first responder in this view hierarchy resign.
+
+     Resignation can be refused. To force text editing to end, use `endEditing(true)`
+     or the view-controller helper. This method only searches this view's descendants
+     and the receiver; call it on the main thread.
      */
     func resignAllFirstResponders() {
-        if let firstResponder = currentFirstResponder {
-            firstResponder.resignFirstResponder()
-        } else {
-            subviews.forEach { $0.resignAllFirstResponders() }
-        }
+        currentFirstResponder?.resignFirstResponder()
     }
 
     // MARK: Auto Layout Instance Methods
     /* ################################################################## */
     /**
-     This allows us to add a subview, and set it up with auto-layout constraints to fill the superview.
-     
-     - parameter inSubView: The subview we want to add.
-     - parameter inUpperConstraint: If supplied, this is a Y-axis anchor to use as the attachment of the top anchor.
-                                    Default is nil (can be omitted, which will simply attach to the top of the container).
-     - parameter inBottomLoose: If this is true, then the bottom anchor of the subview will not be attached to anything, and will simply be returned.
-                                Default is false, which means that the bottom anchor will simply be attached to the bottom of the view.
-     - returns: The bottom hook, if requested. Can be ignored.
+     Adds a subview and activates constraints that attach it to this view's edges.
+
+     Disables `translatesAutoresizingMaskIntoConstraints` on the subview. Leading and
+     trailing edges always attach to the receiver; top and bottom attachment are
+     configurable. These are view edges, not safe-area or layout-margin edges. Use
+     this once per containment setup; existing constraints are not removed.
+
+     ```swift
+     let content = UIView()
+     container.addContainedView(content)
+     ```
+
+     - Parameters:
+       - inSubView: The view to add. Must not be the receiver or one of its ancestors.
+       - inUpperConstraint: An optional anchor for the subview's top edge. Its owner
+         must share a common ancestor with the subview after insertion. Defaults to
+         the receiver's top anchor.
+       - inBottomLoose: If `true`, leaves the bottom edge unconstrained and returns
+         its anchor. The caller must provide enough constraints or intrinsic sizing
+         to determine the height. Defaults to `false`.
+     - Returns: The subview's bottom anchor if `inBottomLoose` is `true`; otherwise
+       `nil`, after attaching the bottom edge to the receiver's bottom edge.
      */
     @discardableResult
     func addContainedView(_ inSubView: UIView, underThis inUpperConstraint: NSLayoutYAxisAnchor? = nil, andGiveMeABottomHook inBottomLoose: Bool = false) -> NSLayoutYAxisAnchor? {
         addSubview(inSubView)
-        
+
         inSubView.translatesAutoresizingMaskIntoConstraints = false
         if let underConstraint = inUpperConstraint {
             inSubView.topAnchor.constraint(equalTo: underConstraint, constant: 0).isActive = true
@@ -354,25 +439,36 @@ public extension UIView {
         }
         inSubView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: 0).isActive = true
         inSubView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 0).isActive = true
-        
+
         if inBottomLoose {
             return inSubView.bottomAnchor
         } else {
             inSubView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: 0).isActive = true
         }
-        
+
         return nil
     }
 
     /* ################################################################## */
     /**
-     This creates a constraint, locking the view to a given aspect ratio.
-     - parameter inAspect: The aspect ratio. It is W/H, so numbers less than 1.0 are wider than tall, and numbers greater than 1.0 are taller than wide.
-     - returns: An inactive constraint, locking this view to the given aspect ratio.
+     Creates an inactive constraint expressing height as a multiple of width.
+
+     The equation is `height = width * inAspect`. For a 16:9 landscape view, pass
+     `9.0 / 16.0`. This height-to-width convention differs from `screenAspect` on
+     `UIViewController`, which returns width divided by height.
+
+     ```swift
+     imageView.autoLayoutAspectConstraint(aspectRatio: 9.0 / 16.0)?.isActive = true
+     ```
+
+     - Parameter inAspect: A finite, positive height-to-width ratio. Values below
+       one make the view wider than it is tall.
+     - Returns: A required-priority, inactive constraint, or `nil` for zero,
+       negative, NaN, or infinite ratios. Supply a separate size constraint as needed.
      */
     func autoLayoutAspectConstraint(aspectRatio inAspect: CGFloat) -> NSLayoutConstraint? {
-        guard 0.0 < inAspect else { return nil }
-        
+        guard inAspect.isFinite, 0.0 < inAspect else { return nil }
+
         return NSLayoutConstraint(item: self, attribute: .height, relatedBy: .equal, toItem: self, attribute: .width, multiplier: inAspect, constant: 0)
     }
 }
@@ -381,222 +477,296 @@ public extension UIView {
 // MARK: - Text View Class With Placeholder -
 /* ###################################################################################################################################### */
 /**
- This is a subclass of the standard [`UITextView`](https://developer.apple.com/documentation/uikit/uitextview) class.
- 
- It adds the ability to provide a "placeholder," in the same manner as the [`UITextField`](https://developer.apple.com/documentation/uikit/uitextfield) class.
- 
- In this class, a label is displayed, with the placeholder text, and that label is only displayed when there is no text in the view.
+ A text view that displays a multiline placeholder while its text is empty.
+
+ Set ``placeholder`` in code or Interface Builder. The label updates after user
+ edits, plain or attributed text assignments, and layout changes. Use
+ ``useSystemFont`` to choose how its font is derived, and ``placeholderLabel``
+ to customize its color. All access belongs on the main thread.
+
+ ```swift
+ let editor = RVS_PlaceholderTextView(frame: .zero, textContainer: nil)
+ editor.font = .preferredFont(forTextStyle: .body)
+ editor.useSystemFont = false
+ editor.placeholder = "Add a note"
+ editor.accessibilityLabel = "Note"
+ ```
+
+ The placeholder is a visual label, not entered text. Provide an accessibility
+ label for the text view independently. Standard rectangular text containers
+ are supported; exclusion paths are not reflected in the placeholder's layout.
  */
 public class RVS_PlaceholderTextView: UITextView {
-    /* ################################################################## */
     /**
-     This is how many display units to inset the placeholder from the left margin.
+     The label that displays the placeholder when the text view is empty.
+
+     You can customize its color and other visual attributes. Layout manages its
+     frame, text, font, alignment, and visibility. The initial color is
+     `UIColor.secondaryLabel`. Give the text view an accessible label separately.
      */
-    static private let _leftInsetInDisplayUnits = CGFloat(5)
-    
-    /* ################################################################## */
+    public let placeholderLabel: UILabel = {
+        let label = UILabel()
+        label.textColor = .secondaryLabel
+        label.numberOfLines = 0
+        label.isAccessibilityElement = false
+        return label
+    }()
+
     /**
-     This is a placeholder text label for the text view (which doesn't naturally have one).
-     */
-    public let placeholderLabel = UILabel()
-    
-    /* ################################################################## */
-    /**
-     This is the string that is displayed in the placeholder label. Default is empty.
+     The placeholder text to display when the text view is empty.
+
+     The default is an empty string. Setting this property updates the label and
+     schedules layout. Whitespace in the text view counts as entered text.
      */
     @IBInspectable public var placeholder: String = "" {
-        didSet {
-            placeholderLabel.removeFromSuperview()
-            setNeedsLayout()
-        }
-    }
-    
-    /* ################################################################## */
-    /**
-     If this is true, then the placeholder is displayed in the system font (sized for the view font). Default is true.
-     */
-    @IBInspectable public var useSystemFont: Bool = true {
-        didSet {
-            placeholderLabel.removeFromSuperview()
-            setNeedsLayout()
-        }
+        didSet { _updatePlaceholder() }
     }
 
-    /* ################################################################## */
     /**
-     In our deinitializer, we make sure to remove the observer.
+     Whether the placeholder uses the system font at the text view's point size.
+
+     The default is `true`. Set this to `false` to use the text view's font.
+     If the text view has no font, both modes use the default system font.
      */
+    @IBInspectable public var useSystemFont: Bool = true {
+        didSet { _updatePlaceholder() }
+    }
+
+    /// Creates a text view with a placeholder label and a text-change observer.
+    /// - Parameters:
+    ///   - frame: The initial frame, in points.
+    ///   - textContainer: The text container, or `nil` to create the default container.
+    public override init(frame: CGRect, textContainer: NSTextContainer?) {
+        super.init(frame: frame, textContainer: textContainer)
+        _configurePlaceholder()
+    }
+
+    /// Restores a text view and installs its placeholder label.
+    /// - Parameter coder: The decoder for a storyboard or archived text view.
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        _configurePlaceholder()
+    }
+
+    /// The plain text, with placeholder visibility refreshed after assignment.
+    public override var text: String! {
+        didSet { _updatePlaceholder() }
+    }
+
+    /// The attributed text, with placeholder visibility refreshed after assignment.
+    public override var attributedText: NSAttributedString! {
+        didSet { _updatePlaceholder() }
+    }
+
+    /// The text font, also used to size the placeholder.
+    public override var font: UIFont? {
+        didSet { _updatePlaceholder() }
+    }
+
+    /// The text alignment, also applied to the placeholder during layout.
+    public override var textAlignment: NSTextAlignment {
+        didSet { setNeedsLayout() }
+    }
+
+    /// The text container insets, in points, also used to position the placeholder.
+    public override var textContainerInset: UIEdgeInsets {
+        didSet { setNeedsLayout() }
+    }
+
     deinit {
         NotificationCenter.default.removeObserver(self, name: UITextView.textDidChangeNotification, object: self)
     }
-}
 
-/* ###################################################################################################################################### */
-// MARK: Private Callbacks
-/* ###################################################################################################################################### */
-public extension RVS_PlaceholderTextView {
-    /* ################################################################## */
-    /**
-     This is called whenever text changes. We use this to hide or show the placeholder.
-     - parameter: Ignored (the notification).
-     */
-    @objc private func _textViewChanged(_: Notification) {
-        placeholderLabel.isHidden = !(text ?? "").isEmpty
+    private func _configurePlaceholder() {
+        addSubview(placeholderLabel)
+        NotificationCenter.default.addObserver(self, selector: #selector(_textViewChanged(_:)), name: UITextView.textDidChangeNotification, object: self)
+        _updatePlaceholder()
     }
-}
 
-/* ###################################################################################################################################### */
-// MARK: Base Class Overrides
-/* ###################################################################################################################################### */
-public extension RVS_PlaceholderTextView {
-    /* ################################################################## */
+    private func _updatePlaceholder() {
+        placeholderLabel.text = placeholder
+        placeholderLabel.isHidden = !(text ?? "").isEmpty
+        setNeedsLayout()
+    }
+
+    @objc private func _textViewChanged(_: Notification) {
+        _updatePlaceholder()
+    }
+
     /**
-     When we do our layout, we add the placeholder view.
+     Positions and refreshes the placeholder to match the text container.
+
+     UIKit calls this method during layout. The label follows `textContainerInset`,
+     `textContainer.lineFragmentPadding`, the font, and text alignment. Custom
+     exclusion paths and nonrectangular text containers are not reproduced.
      */
-    override func layoutSubviews() {
+    public override func layoutSubviews() {
         super.layoutSubviews()
 
-        if !subviews.contains(placeholderLabel),
-           let pointSize = font?.pointSize {
-            addSubview(placeholderLabel)
-            placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
-            placeholderLabel.topAnchor.constraint(equalTo: topAnchor, constant: pointSize / 2).isActive = true
-            placeholderLabel.leftAnchor.constraint(equalTo: leftAnchor, constant: Self._leftInsetInDisplayUnits).isActive = true
-            placeholderLabel.widthAnchor.constraint(equalTo: widthAnchor, constant: -Self._leftInsetInDisplayUnits * 2).isActive = true
-            placeholderLabel.font = useSystemFont ? .systemFont(ofSize: pointSize) : font
-            placeholderLabel.textColor = .secondaryLabel
-            placeholderLabel.numberOfLines = 0
-            placeholderLabel.text = placeholder
-            placeholderLabel.sizeToFit()
-            placeholderLabel.isHidden = !(text ?? "").isEmpty
-            // We detect changes, by observing for them.
-            NotificationCenter.default.addObserver(self, selector: #selector(_textViewChanged(_:)), name: UITextView.textDidChangeNotification, object: self)
-        }
+        if placeholderLabel.superview !== self { addSubview(placeholderLabel) }
+        let textFont = font ?? .systemFont(ofSize: UIFont.systemFontSize)
+        placeholderLabel.font = useSystemFont ? .systemFont(ofSize: textFont.pointSize) : textFont
+        placeholderLabel.textAlignment = textAlignment
+        placeholderLabel.text = placeholder
+        placeholderLabel.isHidden = !(text ?? "").isEmpty
+
+        let padding = textContainer.lineFragmentPadding
+        let availableWidth = max(0, bounds.width - textContainerInset.left - textContainerInset.right - 2 * padding)
+        let labelSize = placeholderLabel.sizeThatFits(CGSize(width: availableWidth, height: .greatestFiniteMagnitude))
+        placeholderLabel.frame = CGRect(x: textContainerInset.left + padding,
+                                        y: textContainerInset.top,
+                                        width: availableWidth,
+                                        height: labelSize.height)
     }
 }
 #endif
+
+// Reject unrepresentable dimensions and cap the standard-range RGBA output at
+// 64 MiB. UIKit can need additional memory for decoding and rendering.
+private func _rvsCanRenderImage(size: CGSize, scale: CGFloat) -> Bool {
+    guard size.width.isFinite, size.height.isFinite, scale.isFinite,
+          size.width > 0, size.height > 0, scale > 0 else { return false }
+    let width = ceil(size.width * scale)
+    let height = ceil(size.height * scale)
+    return size.width * scale >= 1 && size.height * scale >= 1
+        && width.isFinite && height.isFinite && width * height <= 16_777_216
+}
 
 /* ###################################################################################################################################### */
 // MARK: - UIImage Extension -
 /* ###################################################################################################################################### */
 /**
- A set of extensions to [the UIImage class](https://developer.apple.com/documentation/uikit/uiimage).
- This mostly has resizing stuff, but also a bit of pixel-level inspection.
+ Create, resize, and inspect images using point-based coordinates.
+
+ Image sizes use UIKit points. Multiply a size by the image's `scale` to obtain
+ its backing pixel dimensions. Rendering creates static, standard-range images.
  */
 public extension UIImage {
     // MARK: Convenience Initializers
     /* ################################################################## */
     /**
-     This convenience initializer allows us to create a solid rectangular image, of just one color.
-     
-     - parameter inColor: The color to use as a fill.
-     - parameter inSize: The size of the image. This is optional. If not provided, the image will be 1-pixel square.
-     - returns: A new instance (or nil) of an image filled with the color.
+     Creates a solid-color image with the specified size in points.
+
+     Uses the default renderer display scale and standard color range. The default
+     size is one point square; it can contain multiple pixels on Retina displays.
+
+     - Parameters:
+       - inColor: The fill color, including alpha.
+       - inSize: A finite, positive point size. Defaults to `CGSize(width: 1, height: 1)`.
+     - Returns: A new image, or `nil` for invalid dimensions, a dimension smaller
+       than one output pixel, or an output exceeding 16,777,216 pixels at the
+       renderer's scale (64 MiB of raw RGBA pixels).
      */
     convenience init?(color inColor: UIColor, size inSize: CGSize = CGSize(width: 1, height: 1)) {
-        guard 0 < inSize.width,
-              0 < inSize.height
-        else { return nil }
-        
-        UIGraphicsBeginImageContextWithOptions(inSize, false, 0)
-        UIGraphicsGetCurrentContext()?.setFillColor(inColor.cgColor)
-        UIGraphicsGetCurrentContext()?.fill(CGRect(origin: .zero, size: inSize))
-        let colorImage = UIGraphicsGetImageFromCurrentImageContext()
-        UIGraphicsEndImageContext()
-      
-        guard let cgImage = colorImage?.cgImage else { return nil }
-        
-        // The reason for the scale hijinx, is because the graphics context sometimes sets itself up at an optimized size, and we may need to adjust the result.
-        self.init(cgImage: cgImage, scale: CGFloat(cgImage.width) / inSize.width, orientation: .up)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.preferredRange = .standard
+        guard _rvsCanRenderImage(size: inSize, scale: format.scale) else { return nil }
+
+        let image = UIGraphicsImageRenderer(size: inSize, format: format).image { context in
+            inColor.setFill()
+            context.fill(CGRect(origin: .zero, size: inSize))
+        }
+        guard let cgImage = image.cgImage else { return nil }
+        self.init(cgImage: cgImage, scale: image.scale, orientation: .up)
     }
 
     // MARK: Class Functions
     /* ################################################################## */
     /**
-     This is a "cascading" image fetcher. It first, ses if there is an asset with the name given, then, it looks in the SFSymbols, finally, returning the SFSymbols.nosign, if none found.
-     
-     - parameter inName: The name of the resource.
-     
-     - returns: A new image. May be nil, if none found.
+     Looks up an image by asset name, then SF Symbol name, then the `nosign` symbol.
+
+     The asset lookup uses the main bundle and takes precedence over a symbol with
+     the same name. Symbol availability depends on the operating system.
+
+     - Parameter inName: The asset or SF Symbol name.
+     - Returns: The first available image, or `nil` if even the fallback is unavailable.
      */
     class func assetOrSystemImage(name inName: String) -> UIImage? { UIImage(named: inName) ?? UIImage(systemName: inName) ?? UIImage(systemName: "nosign") }
-    
+
     // MARK: Image Composition Instance Computed Properties
     /* ################################################################## */
     /**
-     - returns: True, if the image has an alpha component.
-                **NOTE:** The Photos app seems to have a bug, where it won't see alpha information of monchrome (black and white) PNG images with alpha channels.
+     Whether the backing CGImage format stores alpha information.
+
+     Includes alpha-only images and premultiplied formats. Does not scan pixels, so
+     `true` does not imply that any pixel is transparent. Returns `false` when the
+     image has no CGImage representation, including some CIImage-backed images.
      */
     var hasAlphaInformation: Bool {
         guard let cgImage = cgImage else { return false }
         let alpha = cgImage.alphaInfo
-        return alpha == .first || alpha == .last || alpha == .premultipliedFirst || alpha == .premultipliedLast
+        return alpha == .first || alpha == .last || alpha == .premultipliedFirst || alpha == .premultipliedLast || alpha == .alphaOnly
     }
-    
+
     // MARK: Pixel Information Instance Methods
     /* ################################################################## */
     /**
-     This returns the RGB color (as a UIColor) of the pixel in the image, at the given point. It is restricted to 32-bit (RGBA/8-bit pixel) values.
-     
-     This was inspired by several of the answers [in this StackOverflow Question](https://stackoverflow.com/questions/25146557/how-do-i-get-the-color-of-a-pixel-in-a-uiimage-with-swift).
-     
-     **NOTE:** This is unlikely to be highly performant!
-     
-     - parameter inPoint: The point in the image to sample (NOTE: Must be within image bounds, or nil is returned).
-     - returns: A UIColor (or nil).
+     Samples a one-point cell of the displayed image as a straight-alpha sRGB color.
+
+     Coordinates start at the top-left of the oriented image, in points, and are
+     rounded down to the containing point cell. Drawing honors `imageOrientation`
+     and image scale, using nearest-neighbor sampling. A Retina image is sampled
+     at one pixel per point, so this is not a raw backing-pixel lookup.
+     Components are quantized to eight bits; extended
+     color values are converted to standard sRGB. Fully transparent samples return
+     `.clear` because their hidden RGB values cannot be recovered.
+
+     Uses a four-byte output buffer. Drawing may still decode the source image;
+     for many samples, render once into a reusable bitmap instead.
+
+     - Parameter inPoint: A finite point with `0 <= x < size.width` and
+       `0 <= y < size.height`.
+     - Returns: The sampled color, or `nil` for an out-of-bounds point, invalid image
+       dimensions, or failure to create a drawing context.
      */
     func getRGBColorOfThePixel(at inPoint: CGPoint) -> UIColor? {
-        guard (0..<size.width).contains(inPoint.x),
-              (0..<size.height).contains(inPoint.y)
-        else { return nil }
+        guard inPoint.x.isFinite, inPoint.y.isFinite,
+              size.width.isFinite, size.height.isFinite,
+              inPoint.x >= 0, inPoint.x < size.width,
+              inPoint.y >= 0, inPoint.y < size.height,
+              let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
 
-        // We draw the image into a context, in order to be sure that we are accessing image data in our required format (BGRA or ARGB).
-        UIGraphicsBeginImageContextWithOptions(size, false, 1)
-        draw(at: .zero)
-        let imageData = UIGraphicsGetImageFromCurrentImageContext()
-        UIGraphicsEndImageContext()
-
-        guard let bitsPerPixel = imageData?.cgImage?.bitsPerPixel,
-              let bitsPerComponent = imageData?.cgImage?.bitsPerComponent,
-              let bytesPerRow = imageData?.cgImage?.bytesPerRow,
-              let bitmapInfo = imageData?.cgImage?.bitmapInfo,
-              // Even though we are using flexible addressing, things are expected to be a simple 32-bit, 4-8-bit-element pixel. If we will be changing pixel depth, we'll need to change the data pointer type.
-              bitmapInfo.contains(.byteOrder32Big) || bitmapInfo.contains(.byteOrder32Little),
-              let data = CFDataGetBytePtr(imageData?.cgImage?.dataProvider?.data)
-        else { return nil }
-        
-        let bytesPerPixel = (bitsPerPixel + (bitsPerComponent - 1)) / bitsPerComponent
-        let pixelByteOffset = (bytesPerRow * Int(inPoint.y)) + (Int(inPoint.x) * bytesPerPixel)
-        let divisor = CGFloat(1 << bitsPerComponent) - 1
-        
-        var r, g, b, a: CGFloat
-        
-        if bitmapInfo.contains(.byteOrder32Little) {
-            b = CGFloat(data[pixelByteOffset]) / divisor
-            g = CGFloat(data[pixelByteOffset + 1]) / divisor
-            r = CGFloat(data[pixelByteOffset + 2]) / divisor
-            a = CGFloat(data[pixelByteOffset + 3]) / divisor
-        } else {
-            a = CGFloat(data[pixelByteOffset]) / divisor
-            r = CGFloat(data[pixelByteOffset + 1]) / divisor
-            g = CGFloat(data[pixelByteOffset + 2]) / divisor
-            b = CGFloat(data[pixelByteOffset + 3]) / divisor
+        // Own the bytes for the entire draw and read. The format is explicitly
+        // 8-bit premultiplied RGBA, independent of the source image's byte order.
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let rendered = pixel.withUnsafeMutableBytes { bytes -> Bool in
+            guard let context = CGContext(data: bytes.baseAddress, width: 1, height: 1,
+                                          bitsPerComponent: 8, bytesPerRow: 4, space: colorSpace,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)
+            else { return false }
+            context.interpolationQuality = .none
+            context.translateBy(x: -floor(inPoint.x), y: floor(inPoint.y) + 1)
+            context.scaleBy(x: 1, y: -1)
+            UIGraphicsPushContext(context)
+            defer { UIGraphicsPopContext() }
+            draw(in: CGRect(origin: .zero, size: size))
+            return true
         }
-
-        return UIColor(red: r, green: g, blue: b, alpha: a)
+        guard rendered else { return nil }
+        let alpha = CGFloat(pixel[3]) / 255
+        guard alpha > 0 else { return .clear }
+        return UIColor(red: min(1, CGFloat(pixel[0]) / CGFloat(pixel[3])),
+                       green: min(1, CGFloat(pixel[1]) / CGFloat(pixel[3])),
+                       blue: min(1, CGFloat(pixel[2]) / CGFloat(pixel[3])),
+                       alpha: alpha)
     }
 
     // MARK: Sizing Instance Methods
     /* ################################################################## */
     /**
-     This allows an image to be resized, given a maximum dimension, and a scale will be determined to meet that dimension.
-     If the image is currently smaller than the maximum size, it will not be scaled.
-     
-     - parameter toMaximumSize: The maximum size, in either the X or Y axis, of the image, in pixels.
-     
-     - returns: A new image, with the given dimensions. May be nil, if there was an error.
+     Redraws the image to fit within a maximum point dimension without enlarging it.
+
+     Preserves the aspect ratio. Even when the image already fits, returns a newly
+     rendered image at the default renderer scale. See
+     ``resized(toNewWidth:toNewHeight:)`` for output limits and rendering behavior.
+
+     - Parameter toMaximumSize: The finite, positive maximum width or height, in points.
+     - Returns: A resized image, or `nil` for invalid input or an oversized output.
      */
     func resized(toMaximumSize: CGFloat) -> UIImage? {
+        guard toMaximumSize.isFinite, toMaximumSize > 0,
+              size.width.isFinite, size.height.isFinite,
+              size.width > 0, size.height > 0 else { return nil }
         let scaleX: CGFloat = toMaximumSize / size.width
         let scaleY: CGFloat = toMaximumSize / size.height
         return resized(toScaleFactor: min(1.0, min(scaleX, scaleY)))
@@ -604,43 +774,58 @@ public extension UIImage {
 
     /* ################################################################## */
     /**
-     This allows an image to be resized, given a maximum dimension, and a scale will be determined to meet that dimension.
-     
-     - parameter inScaleFactor: The scale of the resulting image, as a multiplier of the current size.
-     
-     - returns: A new image, with the given scale. May be nil, if there was an error.
+     Redraws the image at a multiple of its current point size.
+
+     This changes width and height proportionally. It does not set `UIImage.scale`.
+     See ``resized(toNewWidth:toNewHeight:)`` for output limits and rendering behavior.
+
+     - Parameter inScaleFactor: A finite, positive multiplier. For example, `0.5`
+       halves both dimensions and `2` doubles them.
+     - Returns: A resized image, or `nil` for invalid input or an oversized output.
      */
-    func resized(toScaleFactor inScaleFactor: CGFloat) -> UIImage? { resized(toNewWidth: size.width * inScaleFactor, toNewHeight: size.height * inScaleFactor) }
-    
+    func resized(toScaleFactor inScaleFactor: CGFloat) -> UIImage? {
+        guard inScaleFactor.isFinite, inScaleFactor > 0 else { return nil }
+        return resized(toNewWidth: size.width * inScaleFactor, toNewHeight: size.height * inScaleFactor)
+    }
+
     /* ################################################################## */
     /**
-     This allows an image to be resized, given both a width and a height, or just one of the dimensions.
-     
-     - parameters:
-         - inNewWidth: The width (in pixels) of the desired image. If not provided, a scale will be determined from the toNewHeight parameter.
-         - inNewHeight: The height (in pixels) of the desired image. If not provided, a scale will be determined from the toNewWidth parameter.
-     
-     - returns: A new image, with the given dimensions. May be nil, if no width or height was supplied, or if there was an error.
+     Redraws the image at a new point size, optionally preserving its aspect ratio.
+
+     Provide one dimension to calculate the other proportionally. Providing both
+     dimensions can stretch the image. Uses the default renderer display scale and
+     standard color range, preserves `renderingMode`, and draws the orientation into
+     the output pixels. The result is static; animation frames, cap insets, and source
+     metadata are not preserved.
+
+     ```swift
+     let thumbnail = photo.resized(toNewWidth: 120)
+     ```
+
+     - Parameters:
+       - inNewWidth: The finite, positive target width in points, or `nil` to derive
+         it from the height.
+       - inNewHeight: The finite, positive target height in points, or `nil` to derive
+         it from the width.
+     - Returns: The rendered image, or `nil` when both dimensions are omitted,
+       source or destination dimensions are invalid, a destination dimension is
+       smaller than one output pixel, or the output would exceed 16,777,216 pixels
+       at the renderer's scale (64 MiB of raw RGBA pixels).
      */
     func resized(toNewWidth inNewWidth: CGFloat? = nil, toNewHeight inNewHeight: CGFloat? = nil) -> UIImage? {
-        guard nil == inNewWidth,
-              nil == inNewHeight else {
-            var scaleX: CGFloat = (inNewWidth ?? size.width) / size.width
-            var scaleY: CGFloat = (inNewHeight ?? size.height) / size.height
+        guard inNewWidth != nil || inNewHeight != nil,
+              size.width.isFinite, size.height.isFinite,
+              size.width > 0, size.height > 0 else { return nil }
+        let width = inNewWidth ?? (size.width * ((inNewHeight ?? size.height) / size.height))
+        let height = inNewHeight ?? (size.height * ((inNewWidth ?? size.width) / size.width))
+        let destinationSize = CGSize(width: width, height: height)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.preferredRange = .standard
+        guard _rvsCanRenderImage(size: destinationSize, scale: format.scale) else { return nil }
 
-            scaleX = nil == inNewWidth ? scaleY : scaleX
-            scaleY = nil == inNewHeight ? scaleX : scaleY
-
-            let destinationSize = CGSize(width: size.width * scaleX, height: size.height * scaleY)
-            let destinationRect = CGRect(origin: .zero, size: destinationSize)
-
-            UIGraphicsBeginImageContextWithOptions(destinationSize, false, 0)
-            defer { UIGraphicsEndImageContext() }   // This makes sure that we get rid of the offscreen context.
-            draw(in: destinationRect, blendMode: .normal, alpha: 1)
-            return UIGraphicsGetImageFromCurrentImageContext()?.withRenderingMode(renderingMode)
-        }
-        
-        return nil
+        return UIGraphicsImageRenderer(size: destinationSize, format: format).image { _ in
+            draw(in: CGRect(origin: .zero, size: destinationSize), blendMode: .normal, alpha: 1)
+        }.withRenderingMode(renderingMode)
     }
 }
 
@@ -648,111 +833,108 @@ public extension UIImage {
 // MARK: - UIColor Extension -
 /* ###################################################################################################################################### */
 /**
- A set of extensions to [the UIColor class](https://developer.apple.com/documentation/uikit/uicolor).
- This mostly has ways of inspecting the color.
+ Parse, format, inspect, and interpolate colors.
+
+ Dynamic colors resolve using the current trait environment when their components
+ are read. Resolve a color explicitly before using these helpers if a particular
+ trait collection is required. Pattern colors do not support every conversion.
  */
 public extension UIColor {
     // MARK: Convenience Initializers
     /* ################################################################## */
     /**
-     [This comes fairly directly from this Hacking With Swift tutorial](https://www.hackingwithswift.com/example-code/uicolor/how-to-convert-a-hex-color-to-a-uicolor)
-     - parameter inHexNumber: The hex number, as a String "#RRGGBB[AA]"
-     - returns: The color, from the hex string.
+     Creates an sRGB color from exactly `#RRGGBB` or `#RRGGBBAA`.
+
+     Accepts uppercase or lowercase ASCII hex digits. Six-digit input is opaque;
+     eight-digit input places alpha last. No shorthand, whitespace, or `0x` prefix
+     is accepted.
+
+     ```swift
+     let accent = UIColor(hex: "#336699")
+     let translucentAccent = UIColor(hex: "#33669980")
+     ```
+
+     - Parameter inHexNumber: The complete hex string, including its leading `#`.
+     - Returns: The parsed color, or `nil` for any invalid character or length.
      */
     convenience init?(hex inHexNumber: String) {
-        let r, g, b, a: CGFloat
-        
-        var hexString = inHexNumber.uppercased()
-        
-        guard hexString.hasPrefix("#"),
-              6 < hexString.count
-        else { return nil }
-        
-        if 8 > hexString.count {
-            hexString += "FF"
-        }
-        
-        if hexString.count == 9 {
-            let start = hexString.index(hexString.startIndex, offsetBy: 1)
-            let hexColor = String(hexString[start...])
-
-            if hexColor.count == 8 {
-                let scanner = Scanner(string: hexColor)
-                var hexNumber: UInt64 = 0
-
-                if scanner.scanHexInt64(&hexNumber) {
-                    r = CGFloat((hexNumber & 0xff000000) >> 24) / 255
-                    g = CGFloat((hexNumber & 0x00ff0000) >> 16) / 255
-                    b = CGFloat((hexNumber & 0x0000ff00) >> 8) / 255
-                    a = CGFloat(hexNumber & 0x000000ff) / 255
-
-                    self.init(red: r, green: g, blue: b, alpha: a)
-                    return
-                }
-            }
-        }
-
-        return nil
+        let bytes = inHexNumber.utf8
+        guard (bytes.count == 7 || bytes.count == 9), bytes.first == 35,
+              bytes.dropFirst().allSatisfy({ (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }),
+              var value = UInt64(inHexNumber.dropFirst(), radix: 16) else { return nil }
+        if bytes.count == 7 { value = (value << 8) | 0xff }
+        self.init(red: CGFloat((value >> 24) & 0xff) / 255,
+                  green: CGFloat((value >> 16) & 0xff) / 255,
+                  blue: CGFloat((value >> 8) & 0xff) / 255,
+                  alpha: CGFloat(value & 0xff) / 255)
     }
 
     // MARK: Color Information Instance Computed Properties
     /* ################################################################## */
     /**
-     - returns: the color, as an RGBA hex value in a String, prefixed by a hash sign ("#RRGGBBAA").
+     The color as an uppercase `#RRGGBBAA` string, or an empty string if conversion fails.
+
+     Converts to RGB, clamps extended-range components to `0...1`, and rounds to the
+     nearest eight-bit value. Alpha is last. This is a lossy standard-range
+     representation of wide-gamut colors. Nonfinite components and colors that cannot
+     convert to RGB, such as pattern colors, produce an empty string.
      */
     var hexValue: String {
         var (r, g, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
         guard getRed(&r, green: &g, blue: &b, alpha: &a) else { return "" }
-        
-        let redVal = UInt64(ceil(r * 255)) << 24
-        let greenVal = UInt64(ceil(g * 255)) << 16
-        let blueVal = UInt64(ceil(b * 255)) << 8
-        let alphaVal = UInt64(ceil(a * 255))
 
-        return String(format: "#%08X", redVal + greenVal + blueVal + alphaVal)
+        guard [r, g, b, a].allSatisfy({ $0.isFinite }) else { return "" }
+        func byte(_ component: CGFloat) -> UInt32 {
+            UInt32((min(1, max(0, component)) * 255).rounded())
+        }
+        let value = (byte(r) << 24) | (byte(g) << 16) | (byte(b) << 8) | byte(a)
+        return String(format: "#%08X", value)
     }
-    
+
     /* ################################################################## */
     /**
-     - returns: true, if the color is clear.
+     Whether the color's alpha is exactly zero.
+
+     Uses the CGColor alpha component, including for pattern colors. Does not inspect
+     the pixels of a pattern image; a transparent pattern can still have a nonzero
+     color alpha.
      */
     var isClear: Bool {
-        var (white, h, s, b, a): (CGFloat, CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0, 0)
-        if !getHue(&h, saturation: &s, brightness: &b, alpha: &a) {
-            return 0.0 == a
-        } else if getWhite(&white, alpha: &a) {
-            return 0.0 == a
-        }
-        
-        return false
+        cgColor.alpha == 0
     }
-    
+
     /* ################################################################## */
     /**
-     - returns: True, if the color is monochrome (has no hue).
+     Whether the color converts to HSB with zero saturation.
+
+     Black, white, and gray are monochrome regardless of alpha. Hue alone is not used:
+     red has a hue of zero but is not monochrome. Returns `false` if conversion fails.
      */
     var isMonochrome: Bool {
         var (h, s, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
-        return getHue(&h, saturation: &s, brightness: &b, alpha: &a) ? 0 == h : false
+        return getHue(&h, saturation: &s, brightness: &b, alpha: &a) && s == 0
     }
 
     /* ################################################################## */
     /**
-     This just allows us to get an RGB color from a standard UIColor.
-     
-     - returns: A tuple, containing the RGBA color.
+     The color's red, green, blue, and alpha components.
+
+     Returns named tuple elements `r`, `g`, `b`, and `a`. RGB components may lie
+     outside `0...1` for extended-range colors. Returns four zeros if conversion
+     fails; that fallback is indistinguishable from transparent black.
      */
     var rgba: (r: CGFloat, g: CGFloat, b: CGFloat, a: CGFloat) {
         var (r, g, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
         return getRed(&r, green: &g, blue: &b, alpha: &a) ? (r: r, g: g, b: b, a: a) : (r: 0, g: 0, b: 0, a: 0)
     }
-    
+
     /* ################################################################## */
     /**
-     This just allows us to get an HSB color from a standard UIColor.
-     [From This SO Answer](https://stackoverflow.com/a/30713456/879365)
-     
-     - returns: A tuple, containing the HSBA color.
+     The color's hue, saturation, brightness, and alpha components.
+
+     Returns named tuple elements `h`, `s`, `b`, and `a` using UIKit's HSB conversion.
+     Brightness is not HSL lightness. Returns four zeros if conversion fails; that
+     fallback is indistinguishable from transparent black.
      */
     var hsba: (h: CGFloat, s: CGFloat, b: CGFloat, a: CGFloat) {
         var (h, s, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
@@ -761,9 +943,11 @@ public extension UIColor {
 
     /* ################################################################## */
     /**
-     Returns the inverted color.
-     NOTE: This is quite primitive, and may not return exactly what may be expected.
-     [From This SO Answer](https://stackoverflow.com/a/57111280/879365)
+     A color formed by subtracting each RGB component from one, preserving alpha.
+
+     This arithmetic inversion is not a perceptual contrast calculation. Dynamic
+     colors become a resolved color, and colors that cannot convert to RGB return
+     `.clear`.
      */
     var inverted: UIColor {
         var (r, g, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
@@ -773,20 +957,31 @@ public extension UIColor {
     // MARK: Color Computation Instance Methods
     /* ################################################################## */
     /**
-     This will return an intermediate color, between this color, and another one.
-     
-     [This was inspired by this SO answer](https://stackoverflow.com/a/46729248/879365)
-     - parameter inColor: The other end of the color spectrum we are testing.
-     - parameter inSamplePoint: Optional (default is 50%). The distance betweeen 0 (this color), and 1 (otherColor).
-     - parameter inIsHSL: Optional (default is true). If true, then the intermediate color is determined via HSL. If false, we use RGB.
-     - returns: the intermediate color.
+     Interpolates color components and alpha between this color and another color.
+
+     The default uses HSB (HSV), despite the legacy `isHSL` argument label. Hue is
+     interpolated linearly, without choosing the shortest path around the hue circle.
+     RGB mode interpolates UIKit's RGB components without linear-light correction.
+     Neither mode guarantees a perceptually uniform transition.
+
+     - Parameters:
+       - inColor: The other endpoint.
+       - inSamplePoint: The fraction toward the other color; defaults to `0.5`.
+         Values below zero (including negative infinity) return this color; values
+         above one (including positive infinity) return the other color. NaN returns
+         this color.
+       - inIsHSL: `true` to interpolate hue, saturation, brightness, and alpha;
+         `false` to interpolate red, green, blue, and alpha. Defaults to `true`.
+     - Returns: The interpolated color. At the endpoints, returns the corresponding
+       input color. If either required color conversion fails, returns this color.
      */
     func intermediateColor(otherColor inColor: UIColor, samplePoint inSamplePoint: CGFloat = 0.5, isHSL inIsHSL: Bool = true) -> UIColor {
+        guard !inSamplePoint.isNaN else { return self }
         let samplePoint = max(0, min(1, inSamplePoint))
-        
+
         guard 0 < samplePoint else { return self }
         guard 1 > samplePoint else { return inColor }
-        
+
         if inIsHSL {
             var (h1, s1, b1, a1): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
             var (h2, s2, b2, a2): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
@@ -818,19 +1013,35 @@ public extension UIColor {
 /* ###################################################################################################################################### */
 // MARK: - Bundle Extension -
 /* ###################################################################################################################################### */
+/**
+ Load a primary app icon from the receiving bundle's metadata and resources.
+ */
 public extension Bundle {
     /* ################################################################## */
     /**
-     [This comes straight from here](https://stackoverflow.com/a/51241158/879365)
-     
-     This returns the highest-res version of the app icon, as an image. Nil, if unavailable.
+     The first loadable primary app icon, searching the bundle's declared files in reverse order.
+
+     Reads `CFBundleIcons` / `CFBundlePrimaryIcon` / `CFBundleIconFiles` from this
+     bundle, using `CFBundleIcons~ipad` on iPad when present. Image lookup is scoped
+     to the receiving bundle. Array order does not guarantee the highest resolution.
+
+     Returns `nil` when icon metadata or an image is unavailable. Does not retrieve
+     the currently selected alternate icon or synthesize icons absent from the file list.
      */
     var appIcon: UIImage? {
-        guard let icons = infoDictionary?["CFBundleIcons"] as? [String: Any],
-           let primaryIcon = icons["CFBundlePrimaryIcon"] as? [String: Any],
-           let iconFiles = primaryIcon["CFBundleIconFiles"] as? [String],
-           let lastIcon = iconFiles.last else { return nil }
-        
-        return UIImage(named: lastIcon)
+        var iconKey = "CFBundleIcons"
+        #if os(iOS)
+            if UIDevice.current.userInterfaceIdiom == .pad,
+               infoDictionary?["CFBundleIcons~ipad"] != nil {
+                iconKey = "CFBundleIcons~ipad"
+            }
+        #endif
+        guard let icons = infoDictionary?[iconKey] as? [String: Any],
+              let primaryIcon = icons["CFBundlePrimaryIcon"] as? [String: Any],
+              let iconFiles = primaryIcon["CFBundleIconFiles"] as? [String] else { return nil }
+        for name in iconFiles.reversed() {
+            if let image = UIImage(named: name, in: self, compatibleWith: nil) { return image }
+        }
+        return nil
     }
 }

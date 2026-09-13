@@ -1,178 +1,107 @@
 # ``RVS_UIKit_Toolbox``
 
-![](icon.png)
-
-A set of basic UIKit tools, for Swift iOS app development.
+UIKit helpers for view layout, placeholder text, image rendering, and color inspection.
 
 ## Overview
 
-This package offers a few extensions of standard [UIKit](https://developer.apple.com/documentation/uikit) classes, in order to abstract some of the more common software tasks.
+RVS_UIKit_Toolbox extends UIKit classes and adds ``RVS_PlaceholderTextView``. The package supports iOS 15 and later. Version 1.7.4 preserves the existing helper signatures and corrects input validation, color conversion, image sampling, navigation lookup, and placeholder updates.
 
-## Implementation
+Use view and controller APIs on the main thread. Most settings properties return a snapshot; they do not subscribe to changes.
 
-### Where to Get
+### Add the package
 
-- [The project is available at this GitHub repo](https://github.com/RiftValleySoftware/RVS_UIKit_Toolbox)
-- [Here is the technical documentation](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/)
+Add [RVS_UIKit_Toolbox](https://github.com/RiftValleySoftware/RVS_UIKit_Toolbox) as a Swift package dependency, select the `RVS_UIKit_Toolbox` library product, and import it where needed:
 
-#### Swift Package Manager
+```swift
+import UIKit
+import RVS_UIKit_Toolbox
+```
 
-The most common method of integration will almost certainly be via [the Swift Package Manager (SPM)](https://www.swift.org/package-manager/).
+The implementation is also available as a single Swift source file for direct integration. With direct integration, import UIKit and omit the package import.
 
-The package can be accessed from [GitHub](https://github.com), via the following URIs:
+### Common tasks
 
-- SSL: `git@github.com:RiftValleySoftware/RVS_UIKit_Toolbox.git`
-- HTTPS: `https://github.com/RiftValleySoftware/RVS_UIKit_Toolbox.git`
+| Task | API |
+| --- | --- |
+| Set tab bar colors | ``UIKit/UITabBarController/setColorsTo(normal:selected:background:)`` |
+| Find the preceding navigation controller entry | ``UIKit/UIViewController/previousViewController`` |
+| Locate the focused view | ``UIKit/UIView/currentFirstResponder`` |
+| Fill a container with a subview | ``UIKit/UIView/addContainedView(_:underThis:andGiveMeABottomHook:)`` |
+| Constrain a view's aspect ratio | ``UIKit/UIView/autoLayoutAspectConstraint(aspectRatio:)`` |
+| Display placeholder text in an editor | ``RVS_PlaceholderTextView`` |
+| Make a solid-color image | ``UIKit/UIImage/init(color:size:)`` |
+| Create a thumbnail | ``UIKit/UIImage/resized(toMaximumSize:)`` |
+| Read a displayed image sample | ``UIKit/UIImage/getRGBColorOfThePixel(at:)`` |
+| Parse or format a hex color | ``UIKit/UIColor/init(hex:)``, ``UIKit/UIColor/hexValue`` |
+| Load a bundle's primary icon | ``Foundation/Bundle/appIcon`` |
 
-Simply integrate the package into your project, and import the module, in files that use its extensions:
+### Tab bar colors on iOS 27
 
-    import RVS_UIKit_Toolbox
+``UIKit/UITabBarController/setColorsTo(normal:selected:background:)`` configures the standard and scroll-edge appearance objects. In a reproduction built with Xcode 27.0 (27A266a) and run on iOS 27.0 (24A434), the native Liquid Glass tab bar honors the selected color but ignores the requested background and normal icon/title colors. The values remain readable from the appearance objects; that does not establish that UIKit renders them.
 
-#### Carthage
+Apple has acknowledged the unselected-color issue in [FB23525548](https://developer.apple.com/forums/thread/836635). A separate reproduction on iOS 27 also confirmed that `unselectedItemTintColor`, `barTintColor`, and a custom background image do not restore the requested appearance. Precolored images affect icons but leave the normal labels unchanged. Setting the tab bar view's `backgroundColor` paints behind the floating bar rather than recoloring the glass material. The helper does not use those incomplete workarounds.
 
-You can also get the package, using [Carthage](https://github.com/Carthage/Carthage), the general-purpose package manager that is supplied by GitHub.
+A `.clear` background request does not remove Liquid Glass. Apps built with the Xcode 27 SDK also cannot use `UIDesignRequiresCompatibility` to opt out of the new design, even with an earlier deployment target; see [Apple's clarification](https://developer.apple.com/forums/thread/838637). Verify the rendered result on the SDK and operating-system release your app uses.
 
-In order to import the package, add the following line to your [cartfile](https://github.com/Carthage/Carthage/blob/master/Documentation/Artifacts.md#cartfile):
+### Add a placeholder
 
-    github "RiftValleySoftware/RVS_UIKit_Toolbox"
+```swift
+let editor = RVS_PlaceholderTextView(frame: .zero, textContainer: nil)
+editor.font = .preferredFont(forTextStyle: .body)
+editor.useSystemFont = false
+editor.placeholder = "Add a note"
+editor.accessibilityLabel = "Note"
+container.addContainedView(editor)
+```
 
-If you choose to build the module, you will also need to import the module into files that use the extensions:
+The placeholder follows plain and attributed text assignments, user edits, font changes, and the text container's insets. Its label is not entered text. Give the text view an accessibility label independently. You can customize the placeholder color through ``RVS_PlaceholderTextView/placeholderLabel``.
 
-    import RVS_UIKit_Toolbox
-    
-Alternatively, the entire set of extensions is available in [a single source file](https://github.com/RiftValleySoftware/RVS_UIKit_Toolbox/blob/master/Sources/RVS_UIKit_Toolbox/RVS_UIKit_Toolbox.swift), that you can integrate directly into the main module:
+### Keep layout ratios and image units explicit
 
-With Carthage, this would be available in the `Carthage/Checkins/RVS_UIKit_Toolbox/Sources/RVS_UIKit_Toolbox` directory.
+``UIKit/UIView/autoLayoutAspectConstraint(aspectRatio:)`` takes **height divided by width**. A 16:9 landscape view uses `9.0 / 16.0`:
 
-If you do this, then the file would be integrated directly into the main module, so you will not need to `import` the file.
+```swift
+imageView.autoLayoutAspectConstraint(aspectRatio: 9.0 / 16.0)?.isActive = true
+```
 
-#### Git Submodule
+The constraint is initially inactive. Supply a separate size constraint to determine the view's size.
 
-Finally, you can simply include the module into your project, using [a Git Submodule](), which is available, using the two URIs (SSL or HTTPS), referenced above, in the Swift Package Manager section.
+The controller's `screenAspect` property instead returns **width divided by height** for the main screen. It does not describe a particular window's size in multitasking or on an external display.
 
-If you do this, you should include the source file directly into your project, as outlined in the Carthage section.
+Image creation and resizing use **points**. The output uses the default renderer display scale. A width of 100 points can produce a 300-pixel bitmap at scale 3. Supplying one resize dimension preserves aspect ratio; supplying both can stretch the image.
 
-### How to Use
+```swift
+let thumbnail = photo.resized(toMaximumSize: 120)
+let stretched = photo.resized(toNewWidth: 120, toNewHeight: 80)
+```
 
-Once the package has been added to the project, and the module is imported (or the source file is directly integrated into the main module), the extensions immediately become available in the base UIKit classes. The extensions are listed below:
+Rendering returns a static image in the standard color range. It preserves the rendering mode and draws the image's orientation into the pixels; animation frames, cap insets, and source metadata are not preserved.
 
-#### [`UITabBarController`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UITabBarController.html)
+### Handle invalid input and conversion limits
 
-This adds just one method to [the standard UIKit UITabBarController Class](https://developer.apple.com/documentation/uikit/uitabbarcontroller):
+Image creation and resizing return `nil` for invalid dimensions, dimensions smaller than one output pixel, or outputs exceeding **16,777,216 pixels** at the renderer's display scale. The limit bounds the raw four-byte output buffer to 64 MiB; source decoding and UIKit rendering can require additional memory. Apply appropriate input limits when accepting externally supplied images.
 
-- [`setColorsTo(normal: UIColor?, selected: UIColor?, background: UIColor?)`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UITabBarController.html#/s:So18UITabBarControllerC17RVS_UIKit_ToolboxE11setColorsTo6normal8selected10backgroundySo7UIColorCSg_A2JtF)
+Pixel sampling uses a one-pixel, eight-bit sRGB output buffer, honors orientation, and returns unpremultiplied RGB components. It uses point coordinates and nearest-neighbor sampling rather than directly indexing the source image's backing pixels. Fully transparent samples return `.clear`. For repeated sampling, render into a reusable buffer instead of calling this helper for every pixel.
 
-The purpose of this method, is to allow an easy shortcut to customizing the colors of the Tab Bar.
+``UIKit/UIColor/init(hex:)`` accepts exactly `#RRGGBB` or `#RRGGBBAA`, with alpha last. Invalid characters cause initialization to fail. ``UIKit/UIColor/hexValue`` rounds and clamps RGB components into the eight-bit range; formatting wide-gamut colors is therefore lossy. Colors that cannot convert to RGB produce an empty string.
 
-#### [`UIViewController`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIViewController.html)
+The legacy `isHSL` argument of ``UIKit/UIColor/intermediateColor(otherColor:samplePoint:isHSL:)`` selects **HSB/HSV**, not HSL. Hue interpolation is linear, not the shortest path around the hue circle. Dynamic colors resolve against the current trait environment when inspected; resolve them explicitly for another trait collection.
 
-This adds a number of computed properties, and one method, to deal with [Responders](https://developer.apple.com/documentation/uikit/uiresponder).
+### Treat biometric type as a capability
 
-##### Class Computed Properties
-These are defined as "class" properties, so you don't need an instance to use them.
-- [`biometricType`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIViewController.html#/s:So16UIViewControllerC17RVS_UIKit_ToolboxE13biometricTypeSo010LABiometryG0VvpZ)
-- [`isHighContrastMode`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIViewController.html#/s:So16UIViewControllerC17RVS_UIKit_ToolboxE18isHighContrastModeSbvpZ)
-- [`isReducedTransparencyMode`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIViewController.html#/s:So16UIViewControllerC17RVS_UIKit_ToolboxE25isReducedTransparencyModeSbvpZ)
-- [`isVoiceOverRunning`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIViewController.html#/s:So16UIViewControllerC17RVS_UIKit_ToolboxE18isVoiceOverRunningSbvpZ)
-- [`isICloudAvailable`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIViewController.html#/s:So16UIViewControllerC17RVS_UIKit_ToolboxE17isICloudAvailableSbvpZ)
-- [`screenAspect`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIViewController.html#/s:So16UIViewControllerC17RVS_UIKit_ToolboxE12screenAspect12CoreGraphics7CGFloatVvpZ)
+The controller's `biometricType` property reports hardware type after a Local Authentication policy check. Hardware may be present while biometrics are unenrolled or locked out. The property does not authenticate anyone or guarantee readiness.
 
-##### System State Flag Instance Computed Properties
-These are instance properties, as opposed to class properties:
-- [`biometricType`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIViewController.html#/s:So16UIViewControllerC17RVS_UIKit_ToolboxE13biometricTypeSo010LABiometryG0Vvp)
-- [`isHighContrastMode`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIViewController.html#/s:So16UIViewControllerC17RVS_UIKit_ToolboxE18isHighContrastModeSbvp)
-- [`isReducedTransparencyMode`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIViewController.html#/s:So16UIViewControllerC17RVS_UIKit_ToolboxE25isReducedTransparencyModeSbvp)
-- [`isVoiceOverRunning`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIViewController.html#/s:So16UIViewControllerC17RVS_UIKit_ToolboxE18isVoiceOverRunningSbvp)
-- [`isICloudAvailable`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIViewController.html#/s:So16UIViewControllerC17RVS_UIKit_ToolboxE17isICloudAvailableSbvp)
+Use an `LAContext` to evaluate a policy and handle success or failure before granting access. Include `NSFaceIDUsageDescription` for apps using Face ID. See Apple's [Local Authentication guidance](https://developer.apple.com/documentation/localauthentication/logging-a-user-into-your-app-with-face-id-or-touch-id).
 
-These are only available in instances (not class):
-- [`isDarkMode`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIViewController.html#/s:So16UIViewControllerC17RVS_UIKit_ToolboxE10isDarkModeSbvp)
-- [`hapticsAreAvailable`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIViewController.html#/s:So16UIViewControllerC17RVS_UIKit_ToolboxE19hapticsAreAvailableSbvp)
+### Browse documentation and run tests
 
-##### Device Instance Computed Properties
-This is a property that returns the aspect of the device screen:
-- [`screenAspect`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIViewController.html#/s:So16UIViewControllerC17RVS_UIKit_ToolboxE12screenAspect12CoreGraphics7CGFloatVvp)
+In Xcode, select a symbol to read its summary, parameters, return value, and caveats in the Quick Help inspector, or Option-click it for the popover. Choose **Product > Build Documentation** to open the full DocC reference. The descriptions on individual symbols are also used by Quick Help.
 
-##### View Hierarchy Instance Computed Properties
-This will return the view controller immediately "under" this one, in a navigation stack:
-- [`previousViewController`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIViewController.html#/s:So16UIViewControllerC17RVS_UIKit_ToolboxE012previousViewB0ABSgvp)
+The package's `RVS_UIKit_ToolboxTests` target provides regression tests for color parsing and conversion, navigation, responders, layout, placeholder updates, image validation, pixel sampling, and bundle icon lookup. Open `Package.swift`, choose an iOS Simulator destination, and run **Product > Test**. The separate [test harness app](https://github.com/RiftValleySoftware/RVS_UIKit_Toolbox/tree/master/Tests/RVS_UIKit_Toolbox_TestHarness) supports interactive checks of UIKit appearance and hardware-dependent behavior.
 
-##### Responder Stuff
-This recursively finds the current selected responder (or nil, if no responder):
-- [`currentFirstResponder`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIViewController.html#/s:So16UIViewControllerC17RVS_UIKit_ToolboxE21currentFirstResponderSo11UIResponderCSgvp)
+### License
 
-This method will also end editing for the view controller:
-- [`resignAllFirstResponders()`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIViewController.html#/s:So16UIViewControllerC17RVS_UIKit_ToolboxE24resignAllFirstRespondersyyF)
-
-#### [`UIView`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIView.html)
-
-##### IBInspectable Computed Instance Properties
-- [`cornerRadius`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIView.html#/c:@CM@RVS_UIKit_Toolbox@@objc(cs)UIView(py)cornerRadius)
-- [`borderWidth`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIView.html#/c:@CM@RVS_UIKit_Toolbox@@objc(cs)UIView(py)borderWidth)
-- [`borderColor`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIView.html#/c:@CM@RVS_UIKit_Toolbox@@objc(cs)UIView(py)borderColor)
-
-##### Responder Stuff
-- [`currentFirstResponder`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIView.html#/s:So6UIViewC17RVS_UIKit_ToolboxE21currentFirstResponderSo11UIResponderCSgvp)
-- [`resignAllFirstResponders()`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIView.html#/s:So6UIViewC17RVS_UIKit_ToolboxE24resignAllFirstRespondersyyF)
-
-##### Auto Layout Instance Methods
-- [`addContainedView(_:underThis:andGiveMeABottomHook:)`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIView.html#/s:So6UIViewC17RVS_UIKit_ToolboxE16addContainedView_9underThis20andGiveMeABottomHookSo19NSLayoutYAxisAnchorCSgAB_AISbtF)
-- [`autoLayoutAspectConstraint(aspectRatio:)`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIView.html#/s:So6UIViewC17RVS_UIKit_ToolboxE26autoLayoutAspectConstraint11aspectRatioSo08NSLayoutH0CSg12CoreGraphics7CGFloatV_tF)
-
-#### [`UIImage`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIImage.html)
-
-##### Class Functions
-- [`assetOrSystemImage(name:))`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIImage.html#/s:So7UIImageC17RVS_UIKit_ToolboxE18assetOrSystemImage4nameABSgSS_tFZ)
-
-##### Image Composition Instance Computed Properties
-- [`hasAlphaInformation`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIImage.html#/s:So7UIImageC17RVS_UIKit_ToolboxE19hasAlphaInformationSbvp)
-
-##### Pixel Information Instance Methods
-- [`getRGBColorOfThePixel(at:)`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIImage.html#/s:So7UIImageC17RVS_UIKit_ToolboxE21getRGBColorOfThePixel2atSo7UIColorCSgSo7CGPointV_tF)
-
-##### Sizing Instance Methods
-- [`resized(toMaximumSize:)`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIImage.html#/s:So7UIImageC17RVS_UIKit_ToolboxE7resized13toMaximumSizeABSg12CoreGraphics7CGFloatV_tF)
-- [`resized(toScaleFactor:)`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIImage.html#/s:So7UIImageC17RVS_UIKit_ToolboxE7resized13toScaleFactorABSg12CoreGraphics7CGFloatV_tF)
-- [`resized(toNewWidth:toNewHeight:)`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIImage.html#/s:So7UIImageC17RVS_UIKit_ToolboxE7resized10toNewWidth0fG6HeightABSg12CoreGraphics7CGFloatVSg_AKtF)
-
-#### [`UIColor`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIColor.html)
-
-##### Convenience Initializers
-- [`init(hex:)`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIColor.html#/s:So7UIColorC17RVS_UIKit_ToolboxE3hexABSgSS_tcfc)
-
-##### Color Information Instance Computed Properties
-- [`hexValue`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIColor.html#/s:So7UIColorC17RVS_UIKit_ToolboxE8hexValueSSvp)
-- [`isClear`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIColor.html#/s:So7UIColorC17RVS_UIKit_ToolboxE7isClearSbvp)
-- [`isMonochrome`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIColor.html#/s:So7UIColorC17RVS_UIKit_ToolboxE12isMonochromeSbvp)
-- [`rgba`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIColor.html#/s:So7UIColorC17RVS_UIKit_ToolboxE4rgba12CoreGraphics7CGFloatV1r_AG1gAG1bAG1atvp)
-- [`hsba`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIColor.html#/s:So7UIColorC17RVS_UIKit_ToolboxE4hsba12CoreGraphics7CGFloatV1h_AG1sAG1bAG1atvp)
-- [`inverted`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIColor.html#/s:So7UIColorC17RVS_UIKit_ToolboxE8invertedABvp)
-
-##### Color Computation Instance Methods
-- [`intermediateColor(otherColor:samplePoint:isHSL:)`](https://riftvalleysoftware.github.io/RVS_UIKit_Toolbox/Extensions/UIColor.html#/s:So7UIColorC17RVS_UIKit_ToolboxE17intermediateColor05otherF011samplePoint5isHSLA2B_12CoreGraphics7CGFloatVSbtF)
-
-## The Test Harness App
-
-Because the package is a UIKit extension, [unit tests will be less effective than a test harness](https://littlegreenviper.com/various/testing-harness-vs-unit/). We provide a fairly comprehensive test harness app, that not only provides excellent code coverage, but also acts as a template for real-world implementation.
-
-[Here is the source code for the test harness app](https://github.com/RiftValleySoftware/RVS_UIKit_Toolbox/tree/master/Tests/RVS_UIKit_Toolbox_TestHarness). It is one of the targets in [the Xcode workspace](https://github.com/RiftValleySoftware/RVS_UIKit_Toolbox/tree/master/RVS_UIKit_Toolbox.xcworkspace).
-
-The app is a fairly basic "tabbed" app, that presents 5 tabs; each, corresponding to one of the extended classes:
-
-|Figure 1: UITabBarController|Figure 2: UIViewController|Figure 3: UIView|Figure 4: UIImage|Figure 5: UIColor|
-|:----:|:----:|:----:|:----:|:----:|
-|![Figure 1](Figure-1.png)|![Figure 2](Figure-2.png)|![Figure 3](Figure-3.png)|![Figure 4](Figure-4.png)|![Figure 5](Figure-5.png)|
-
-Tab 1 (UIViewController) also has a navigation stack, and allows you to open a second screen, showing access to the previous view controller, and the responder properties:
-
-|Figure 6: UIViewController Navigation Screen|Figure 7: UIViewController Navigation Screen (With Focus)|Figure 8: UIViewController Navigation Screen (Next Screen)|
-|:----:|:----:|:----:|
-|![Figure 6](Figure-6.png)|![Figure 7](Figure-7.png)|![Figure 8](Figure-8.png)|
-
-The app is written as if it were a "shipped" app, and has excellent code quality, localization, and clear implementation. It should be an excellent example of use.
-## LICENSE
-
-© Copyright 2022, [The Great Rift Valley Software Company](https://riftvalleysoftware.com)
+© Copyright 2022-2026, [The Great Rift Valley Software Company](https://riftvalleysoftware.com)
 
 [MIT License](https://opensource.org/licenses/MIT)
 
@@ -187,3 +116,17 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
 CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Topics
+
+### Placeholder text
+
+- ``RVS_PlaceholderTextView``
+
+### UIKit extensions
+
+- ``UIKit``
+
+### Foundation extensions
+
+- ``Foundation``

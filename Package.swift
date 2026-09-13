@@ -1,7 +1,7 @@
 // swift-tools-version:5.5
 
 /*
-© Copyright 2022, The Great Rift Valley Software Company
+© Copyright 2022-2026, The Great Rift Valley Software Company
 
 LICENSE:
 
@@ -26,11 +26,14 @@ import PackageDescription
 
 let package = Package(
     name: "RVS_UIKit_Toolbox",
-    platforms: [.iOS(.v13)],
+    platforms: [.iOS(.v15)],
     products: [
         .library(
             name: "RVS_UIKit_Toolbox",
             targets: ["RVS_UIKit_Toolbox"])
     ],
-    targets: [.target(name: "RVS_UIKit_Toolbox")]
+    targets: [
+        .target(name: "RVS_UIKit_Toolbox"),
+        .testTarget(name: "RVS_UIKit_ToolboxTests", dependencies: ["RVS_UIKit_Toolbox"])
+    ]
 )
