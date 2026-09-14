@@ -1,3 +1,7 @@
+*Version 1.7.5* **September 13, 2026**
+
+- Fixed a Watch compatibility issue.
+
 *Version 1.7.4* **September 13, 2026**
 
 - Raised the minimum supported iOS version to iOS 15 in the Swift package and Xcode targets.

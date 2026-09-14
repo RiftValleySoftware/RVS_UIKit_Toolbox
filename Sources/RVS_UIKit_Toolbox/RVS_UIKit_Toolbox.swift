@@ -23,6 +23,9 @@ Version: 1.7.4
 */
 
 import UIKit
+#if os(watchOS)
+    import WatchKit
+#endif
 import LocalAuthentication
 #if canImport(CoreHaptics)
     import CoreHaptics
@@ -632,6 +635,34 @@ private func _rvsCanRenderImage(size: CGSize, scale: CGFloat) -> Bool {
         && width.isFinite && height.isFinite && width * height <= 16_777_216
 }
 
+// watchOS exposes UIImage drawing but not UIGraphicsImageRenderer. Keep the
+// same point coordinates, display scale, alpha support, and allocation limit.
+private func _rvsRenderImage(size: CGSize, drawing: (CGContext) -> Void) -> UIImage? {
+    #if os(watchOS)
+        let scale = WKInterfaceDevice.current().screenScale
+        guard _rvsCanRenderImage(size: size, scale: scale),
+              let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let width = Int(ceil(size.width * scale))
+        let height = Int(ceil(size.height * scale))
+        guard let context = CGContext(data: nil, width: width, height: height,
+                                      bitsPerComponent: 8, bytesPerRow: width * 4, space: colorSpace,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)
+        else { return nil }
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: scale, y: -scale)
+        UIGraphicsPushContext(context)
+        defer { UIGraphicsPopContext() }
+        drawing(context)
+        guard let image = context.makeImage() else { return nil }
+        return UIImage(cgImage: image, scale: scale, orientation: .up)
+    #else
+        let format = UIGraphicsImageRendererFormat.default()
+        format.preferredRange = .standard
+        guard _rvsCanRenderImage(size: size, scale: format.scale) else { return nil }
+        return UIGraphicsImageRenderer(size: size, format: format).image { drawing($0.cgContext) }
+    #endif
+}
+
 /* ###################################################################################################################################### */
 // MARK: - UIImage Extension -
 /* ###################################################################################################################################### */
@@ -647,7 +678,8 @@ public extension UIImage {
     /**
      Creates a solid-color image with the specified size in points.
 
-     Uses the default renderer display scale and standard color range. The default
+     Uses the default renderer display scale and standard color range (the Watch
+     display scale and an sRGB Core Graphics bitmap on watchOS). The default
      size is one point square; it can contain multiple pixels on Retina displays.
 
      - Parameters:
@@ -658,15 +690,11 @@ public extension UIImage {
        renderer's scale (64 MiB of raw RGBA pixels).
      */
     convenience init?(color inColor: UIColor, size inSize: CGSize = CGSize(width: 1, height: 1)) {
-        let format = UIGraphicsImageRendererFormat.default()
-        format.preferredRange = .standard
-        guard _rvsCanRenderImage(size: inSize, scale: format.scale) else { return nil }
-
-        let image = UIGraphicsImageRenderer(size: inSize, format: format).image { context in
+        let image = _rvsRenderImage(size: inSize) { context in
             inColor.setFill()
             context.fill(CGRect(origin: .zero, size: inSize))
         }
-        guard let cgImage = image.cgImage else { return nil }
+        guard let image = image, let cgImage = image.cgImage else { return nil }
         self.init(cgImage: cgImage, scale: image.scale, orientation: .up)
     }
 
@@ -794,7 +822,8 @@ public extension UIImage {
 
      Provide one dimension to calculate the other proportionally. Providing both
      dimensions can stretch the image. Uses the default renderer display scale and
-     standard color range, preserves `renderingMode`, and draws the orientation into
+     standard color range (the Watch display scale and an sRGB Core Graphics bitmap
+     on watchOS), preserves `renderingMode`, and draws the orientation into
      the output pixels. The result is static; animation frames, cap insets, and source
      metadata are not preserved.
 
@@ -819,13 +848,9 @@ public extension UIImage {
         let width = inNewWidth ?? (size.width * ((inNewHeight ?? size.height) / size.height))
         let height = inNewHeight ?? (size.height * ((inNewWidth ?? size.width) / size.width))
         let destinationSize = CGSize(width: width, height: height)
-        let format = UIGraphicsImageRendererFormat.default()
-        format.preferredRange = .standard
-        guard _rvsCanRenderImage(size: destinationSize, scale: format.scale) else { return nil }
-
-        return UIGraphicsImageRenderer(size: destinationSize, format: format).image { _ in
+        return _rvsRenderImage(size: destinationSize) { _ in
             draw(in: CGRect(origin: .zero, size: destinationSize), blendMode: .normal, alpha: 1)
-        }.withRenderingMode(renderingMode)
+        }?.withRenderingMode(renderingMode)
     }
 }
 
@@ -1040,7 +1065,11 @@ public extension Bundle {
               let primaryIcon = icons["CFBundlePrimaryIcon"] as? [String: Any],
               let iconFiles = primaryIcon["CFBundleIconFiles"] as? [String] else { return nil }
         for name in iconFiles.reversed() {
-            if let image = UIImage(named: name, in: self, compatibleWith: nil) { return image }
+            #if os(watchOS)
+                if let image = UIImage(named: name, in: self, variableValue: 0, configuration: nil) { return image }
+            #else
+                if let image = UIImage(named: name, in: self, compatibleWith: nil) { return image }
+            #endif
         }
         return nil
     }

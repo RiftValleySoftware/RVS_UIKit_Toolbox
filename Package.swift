@@ -26,7 +26,7 @@ import PackageDescription
 
 let package = Package(
     name: "RVS_UIKit_Toolbox",
-    platforms: [.iOS(.v15)],
+    platforms: [.iOS(.v15), .watchOS("10.0")],
     products: [
         .library(
             name: "RVS_UIKit_Toolbox",
