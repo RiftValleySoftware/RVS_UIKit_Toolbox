@@ -33,7 +33,7 @@ let package = Package(
             targets: ["RVS_UIKit_Toolbox"])
     ],
     targets: [
-        .target(name: "RVS_UIKit_Toolbox"),
+        .target(name: "RVS_UIKit_Toolbox", resources: [.copy("PrivacyInfo.xcprivacy")]),
         .testTarget(name: "RVS_UIKit_ToolboxTests", dependencies: ["RVS_UIKit_Toolbox"])
     ]
 )

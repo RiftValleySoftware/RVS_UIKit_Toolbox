@@ -1,3 +1,7 @@
+**1.7.6** *October 20, 2026*
+
+- Updated the privacy manifest, and ensure its inclusion in the package.
+
 *Version 1.7.5* **September 13, 2026**
 
 - Fixed a Watch compatibility issue.
