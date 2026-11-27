@@ -1,3 +1,7 @@
+**1.7.7** *November 26, 2026*
+
+Just fixed a couple of issues, when importing for WatchOS.
+
 **1.7.6** *October 20, 2026*
 
 - Updated the privacy manifest, and ensure its inclusion in the package.

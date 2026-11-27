@@ -4,7 +4,7 @@ UIKit helpers for view layout, placeholder text, image rendering, and color insp
 
 ## Overview
 
-RVS_UIKit_Toolbox extends UIKit classes and adds ``RVS_PlaceholderTextView``. The package supports iOS 15 and later. Version 1.7.4 preserves the existing helper signatures and corrects input validation, color conversion, image sampling, navigation lookup, and placeholder updates.
+RVS_UIKit_Toolbox provides image, color, and bundle icon helpers on iOS 15 and watchOS 10 or later. On iOS it also extends UIKit views and controllers and provides `RVS_PlaceholderTextView`.
 
 Use view and controller APIs on the main thread. Most settings properties return a snapshot; they do not subscribe to changes.
 
@@ -21,14 +21,16 @@ The implementation is also available as a single Swift source file for direct in
 
 ### Common tasks
 
+The view, controller, and placeholder tasks apply to iOS. Both platforms support the image, color, and bundle tasks.
+
 | Task | API |
 | --- | --- |
-| Set tab bar colors | ``UIKit/UITabBarController/setColorsTo(normal:selected:background:)`` |
-| Find the preceding navigation controller entry | ``UIKit/UIViewController/previousViewController`` |
-| Locate the focused view | ``UIKit/UIView/currentFirstResponder`` |
-| Fill a container with a subview | ``UIKit/UIView/addContainedView(_:underThis:andGiveMeABottomHook:)`` |
-| Constrain a view's aspect ratio | ``UIKit/UIView/autoLayoutAspectConstraint(aspectRatio:)`` |
-| Display placeholder text in an editor | ``RVS_PlaceholderTextView`` |
+| Set tab bar colors | `UITabBarController.setColorsTo(normal:selected:background:)` |
+| Find the preceding navigation controller entry | `UIViewController.previousViewController` |
+| Locate the focused view | `UIView.currentFirstResponder` |
+| Fill a container with a subview | `UIView.addContainedView(_:underThis:andGiveMeABottomHook:)` |
+| Constrain a view's aspect ratio | `UIView.autoLayoutAspectConstraint(aspectRatio:)` |
+| Display placeholder text in an editor | `RVS_PlaceholderTextView` |
 | Make a solid-color image | ``UIKit/UIImage/init(color:size:)`` |
 | Create a thumbnail | ``UIKit/UIImage/resized(toMaximumSize:)`` |
 | Read a displayed image sample | ``UIKit/UIImage/getRGBColorOfThePixel(at:)`` |
@@ -37,13 +39,13 @@ The implementation is also available as a single Swift source file for direct in
 
 ### Tab bar colors on iOS 27
 
-``UIKit/UITabBarController/setColorsTo(normal:selected:background:)`` configures the standard and scroll-edge appearance objects. In a reproduction built with Xcode 27.0 (27A266a) and run on iOS 27.0 (24A434), the native Liquid Glass tab bar honors the selected color but ignores the requested background and normal icon/title colors. The values remain readable from the appearance objects; that does not establish that UIKit renders them.
+`UITabBarController.setColorsTo(normal:selected:background:)` configures the standard and scroll-edge appearance objects. In a reproduction built with Xcode 27.0 (27A266a) and run on iOS 27.0 (24A434), the native Liquid Glass tab bar honors the selected color but ignores the requested background and normal icon/title colors. The values remain readable from the appearance objects; that does not establish that UIKit renders them.
 
 Apple has acknowledged the unselected-color issue in [FB23525548](https://developer.apple.com/forums/thread/836635). A separate reproduction on iOS 27 also confirmed that `unselectedItemTintColor`, `barTintColor`, and a custom background image do not restore the requested appearance. Precolored images affect icons but leave the normal labels unchanged. Setting the tab bar view's `backgroundColor` paints behind the floating bar rather than recoloring the glass material. The helper does not use those incomplete workarounds.
 
 A `.clear` background request does not remove Liquid Glass. Apps built with the Xcode 27 SDK also cannot use `UIDesignRequiresCompatibility` to opt out of the new design, even with an earlier deployment target; see [Apple's clarification](https://developer.apple.com/forums/thread/838637). Verify the rendered result on the SDK and operating-system release your app uses.
 
-### Add a placeholder
+### Add a placeholder on iOS
 
 ```swift
 let editor = RVS_PlaceholderTextView(frame: .zero, textContainer: nil)
@@ -54,11 +56,11 @@ editor.accessibilityLabel = "Note"
 container.addContainedView(editor)
 ```
 
-The placeholder follows plain and attributed text assignments, user edits, font changes, and the text container's insets. Its label is not entered text. Give the text view an accessibility label independently. You can customize the placeholder color through ``RVS_PlaceholderTextView/placeholderLabel``.
+The placeholder follows plain and attributed text assignments, user edits, font changes, and the text container's insets. Its label is not entered text. Give the text view an accessibility label independently. You can customize the placeholder color through `RVS_PlaceholderTextView.placeholderLabel`.
 
 ### Keep layout ratios and image units explicit
 
-``UIKit/UIView/autoLayoutAspectConstraint(aspectRatio:)`` takes **height divided by width**. A 16:9 landscape view uses `9.0 / 16.0`:
+`UIView.autoLayoutAspectConstraint(aspectRatio:)` takes **height divided by width**. A 16:9 landscape view uses `9.0 / 16.0`:
 
 ```swift
 imageView.autoLayoutAspectConstraint(aspectRatio: 9.0 / 16.0)?.isActive = true
@@ -118,10 +120,6 @@ IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMA
 CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## Topics
-
-### Placeholder text
-
-- ``RVS_PlaceholderTextView``
 
 ### UIKit extensions
 
