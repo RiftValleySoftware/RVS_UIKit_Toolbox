@@ -1,3 +1,7 @@
+**1.7.8** *November 28, 2026*
+
+Tweaked the privacy manifest for userdefaults.
+
 **1.7.7** *November 26, 2026*
 
 Just fixed a couple of issues, when importing for WatchOS.
